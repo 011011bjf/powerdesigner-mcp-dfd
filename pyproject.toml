@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "powerdesigner-mcp-dfd"
+version = "0.2.0"
+description = "MCP server for SAP PowerDesigner over COM: data models plus Data Flow Diagrams (fork of powerdesigner-mcp)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["mcp", "model-context-protocol", "powerdesigner", "dfd", "data-flow-diagram", "com", "pdm", "cdm"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Operating System :: Microsoft :: Windows",
+  "Programming Language :: Python :: 3",
+  "Topic :: Database",
+  "Topic :: Software Development :: Documentation",
+]
+dependencies = ["mcp>=1.2.0,<2.0", "pywin32>=306; sys_platform == 'win32'"]
+
+[project.urls]
+Upstream = "https://github.com/NovolineGast/powerdesigner-mcp"
+
+[project.scripts]
+powerdesigner-mcp = "pd_mcp.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
