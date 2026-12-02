@@ -46,7 +46,7 @@ Minimal `dfd_from_spec` example:
 Requires Windows, a licensed PowerDesigner and [uv](https://docs.astral.sh/uv/).
 
 ```powershell
-uv tool install git+https://github.com/<you>/powerdesigner-mcp-dfd --python 3.13
+uv tool install git+https://github.com/011011bjf/powerdesigner-mcp-dfd --python 3.13
 claude mcp add powerdesigner --scope user -- "$env:USERPROFILE\.local\bin\powerdesigner-mcp.exe" serve
 ```
 
