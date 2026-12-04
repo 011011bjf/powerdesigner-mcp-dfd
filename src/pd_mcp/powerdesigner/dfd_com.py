@@ -36,6 +36,7 @@ from ..errors import (InvalidParamsError, ModelNotFoundError, NotSupportedError,
 from .com_adapter import (_coll_count, _iter_coll, _model_file, _safe,
                           _set_name_code, _try_set)
 from .dfd_layout import apply_layout
+from .dfd_style import apply_styles, validate_style
 
 log = logging.getLogger("pdmcp.dfd")
 
@@ -367,6 +368,22 @@ class DfdService:
             return {"files": files}
         return self._call(do)
 
+    def set_style(self, model_id: str, styles: List[Dict[str, Any]]) -> Dict[str, Any]:
+        """Colour symbols on every diagram (top, children, shortcuts).  Each
+        style picks symbols by ``targets`` (codes/names) and/or ``kind``."""
+        m = self._model(model_id)
+        checked = [validate_style(s) for s in styles]
+
+        def do():
+            owners = [m] + [p for p, _, _ in _walk_processes(m, 0, None)
+                            if _safe(p, "Composite", False)]
+            counts = apply_styles([_diagram_of(o) for o in owners], checked)
+            if not any(counts.values()):
+                raise ObjectNotFoundError("Symbol", str([s["targets"] or s["kind"] for s in checked]),
+                                          model_id)
+            return {"styled_symbols": counts, "styles": len(checked)}
+        return self._call(do)
+
     # ------------------------------------------------------------------
     # one-shot construction
     # ------------------------------------------------------------------
@@ -377,6 +394,9 @@ class DfdService:
         mid = info["model_id"]
         item = "spec"
         try:
+            if spec.get("hide_process_numbers"):
+                # before any child diagram exists, so each one copies the setting
+                self._call(lambda: _hide_process_numbers(_diagram_of(self._model(mid))))
             for d in spec.get("data", []):
                 item = f"data '{d['name']}'"
                 self.add_data_element(mid, d["name"], d.get("code", ""),
@@ -402,6 +422,9 @@ class DfdService:
                 self.name_diagram(mid, title, process)
             item = "layout"
             layout = self.layout(mid)
+            if spec.get("styles"):
+                item = "styles"
+                self.set_style(mid, spec["styles"])
             item = "save"
             self.save(mid)
             item = "check"
@@ -432,12 +455,12 @@ class DfdService:
 # ----------------------------------------------------------------------
 # model helpers (COM thread)
 # ----------------------------------------------------------------------
-def _normalise_target(path: str) -> Path:
+def _normalise_target(path: str, suffix: str = ".bpm", what: str = "a DFD model") -> Path:
     if not path:
-        raise InvalidParamsError("path is required: a DFD model is file-bound from the start")
+        raise InvalidParamsError(f"path is required: {what} is file-bound from the start")
     target = Path(path).expanduser().resolve()
-    if target.suffix.lower() != ".bpm":
-        target = target.with_name(target.name + ".bpm")
+    if target.suffix.lower() != suffix:
+        target = target.with_name(target.name + suffix)
     if target.exists():
         raise InvalidParamsError(f"{target} already exists; choose a new file name")
     if not target.parent.is_dir():
@@ -586,6 +609,23 @@ def _add_classified(m: Any, coll: str, stereotype: str, name: str,
     if draw:
         _symbol(_diagram_of(m), obj)
     return obj
+
+
+_NUMBER_ATTR = re.compile(
+    r'\s*<StandardAttribute Name="Qualified Number ID"[^>]*/>(?:\[CRLF\])?')
+
+
+def _hide_process_numbers(diagram: Any) -> bool:
+    """Stop process symbols from printing PowerDesigner's own hierarchical
+    number ('1.4.1').  It counts from the system (1) and clashes with numbers
+    kept in the process names ('4.1 Validar ...'); the IDs stay in the model."""
+    prefs = diagram.GetAttribute("DisplayPreferences")
+    changed = _NUMBER_ATTR.sub("", prefs)
+    changed = changed.replace("Process.QualifiedNumberID=Yes", "Process.QualifiedNumberID=No")
+    if changed == prefs:
+        return False
+    diagram.SetAttribute("DisplayPreferences", changed)
+    return True
 
 
 def _make_composite(p: Any) -> None:
@@ -1004,6 +1044,8 @@ def _validate_spec(spec: Dict[str, Any]) -> None:
     if not isinstance(names, dict) or not all(isinstance(k, str) and isinstance(v, str)
                                               for k, v in names.items()):
         raise InvalidParamsError("spec.diagram_names must map process codes to titles")
+    for style in spec.get("styles") or []:     # fail before anything is built
+        validate_style(style)
 
 
 def _ordered_processes(processes: List[Dict[str, Any]]) -> List[Dict[str, Any]]:

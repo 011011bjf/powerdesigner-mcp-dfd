@@ -65,6 +65,18 @@ Found by experiment on 16.7; they explain several choices in the code.
 * When a flow crosses levels, PowerDesigner adds shortcut symbols of its own. **Do not delete them**: deletion cascades to the flows rewired through them.
 * `Diagram.AttachObject` on an object already shown creates a graphical synonym; the layout uses this to draw a partner once per process row.
 
+## C4 diagrams (Enterprise Architecture Model)
+
+`c4_from_spec` builds C4 context, container and component views in an architecture model (`.eam`) from one JSON spec, then saves and checks it. Mapping: person → Role, system → System, container → Application, database → Database, component → Component, boundary → Architecture Area, relation → Application Link (a person acting on software becomes a Role Association). Each element and relation is created once and reused by every view. Related tools: `check_c4`, `c4_relationship_matrix` (Markdown or CSV), `export_c4_images`, `create_c4_model`, `open_c4_model`, `list_c4_models`, `get_c4`, `save_c4_model`, `close_c4_model`.
+
+Found by experiment on 16.7:
+
+* Create the file by copying `ShellNew\PDModel16.eam`; calling `Save()` on an unsaved model writes into the workspace folder.
+* A role association keeps its role only if attached owner → role; the two symbol ends are then swapped.
+* Set `CornerStyle=0` before `ListOfPoints`, otherwise PowerDesigner re-routes the line orthogonally.
+* Call `OpenView()` before `ExportImage()`, or the text is cropped.
+* The model keeps PowerDesigner's default colours and icons.
+
 ## Tests
 
 The upstream offline suite is not included in this fork. Two live scripts need a running PowerDesigner:

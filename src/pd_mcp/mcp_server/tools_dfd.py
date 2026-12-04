@@ -146,7 +146,33 @@ def register(mcp, backend: Backend) -> None:
     def layout_dfd(model_id: str, style: str = "lanes") -> dict:
         return {"success": True, **svc().layout(model_id, style)}
 
-    @mcp.tool(name="save_dfd_model", description="Save a DFD model to its file.")
+    @mcp.tool(name="style_dfd", description=(
+        "Change the colours/line of DFD symbols on every diagram of the model (top, "
+        "child diagrams and shortcuts). Pick symbols by 'targets' (process/entity/"
+        "store/flow codes or names) and/or 'kind' (process | external_entity | "
+        "data_store | flow); with only a kind, all of that kind. Colours are #RRGGBB "
+        "(or red, green, blue, yellow, orange, purple, gray, black, white, pink, cyan). "
+        "fill = solid fill (nodes only); gradient_end = second colour, makes a "
+        "gradient from fill; line = outline/flow colour; line_width 0-20; dash = "
+        "PowerDesigner dash style number (1 = solid). Call save_dfd_model afterwards. "
+        "Several styles can be passed in one call via 'styles' (list of the same "
+        "fields plus targets/kind), applied in order."))
+    @tool_result
+    def style_dfd(model_id: str, targets: Optional[list] = None, kind: str = "",
+                  fill: str = "", line: str = "", gradient_end: str = "",
+                  line_width: Optional[int] = None, dash: Optional[int] = None,
+                  styles: Optional[list] = None) -> dict:
+        batch = list(styles or [])
+        single = {"targets": targets, "kind": kind, "fill": fill, "line": line,
+                  "gradient_end": gradient_end, "line_width": line_width, "dash": dash}
+        if targets or kind or any(single[k] not in (None, "") for k in
+                                  ("fill", "line", "gradient_end", "line_width", "dash")):
+            batch.insert(0, single)
+        if not batch:
+            raise InvalidParamsError("pass a style (targets/kind + fill/line/...) or styles")
+        return {"success": True, **svc().set_style(model_id, batch)}
+
+    @mcp.tool(name="save_dfd_model",description="Save a DFD model to its file.")
     @tool_result
     def save_dfd_model(model_id: str) -> dict:
         return {"success": True, **svc().save(model_id)}
@@ -165,7 +191,11 @@ def register(mcp, backend: Backend) -> None:
         "processes: [{name, code?, comment?, parent?}]  (parent = code of a process "
         "to explode; any order), "
         "flows: [{source, destination, name?, code?, data?: [names], access?, comment?}], "
-        "diagram_names?: {\"\": top diagram title, <process code>: child diagram title}}. "
+        "diagram_names?: {\"\": top diagram title, <process code>: child diagram title}, "
+        "hide_process_numbers?: true to hide PowerDesigner's own '1.4.1' numbering on "
+        "process symbols when the names already carry their numbers, "
+        "styles?: [{targets?, kind?, fill?, line?, gradient_end?, line_width?, dash?}] "
+        "(colours, see style_dfd)}. "
         "Context diagram: one process, entities, flows, no stores. Critical processes: "
         "add children with parent=<code> plus their flows and stores. On error the "
         "file is left as an empty DFD. Large specs: pass spec_path (a UTF-8 .json "

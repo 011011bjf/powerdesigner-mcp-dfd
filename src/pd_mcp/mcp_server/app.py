@@ -8,7 +8,7 @@ from mcp.server.fastmcp import FastMCP
 
 from ..server_context import Backend
 from . import prompts, resources
-from . import tools_advanced, tools_dfd, tools_model, tools_modify, tools_read
+from . import tools_advanced, tools_dfd, tools_eam, tools_model, tools_modify, tools_read
 
 log = logging.getLogger("pdmcp.server")
 
@@ -35,6 +35,12 @@ Data Flow Diagrams (Yourdon/DeMarco) live in separate .bpm models handled by the
 entities, processes (parent=<code> explodes a critical process into a child
 diagram), data stores, flows carrying data-dictionary elements -> check_dfd
 (including parent/child balancing) -> dfd_data_dictionary -> layout_dfd -> save.
+
+C4 diagrams (context, containers, components) live in architecture models (.eam)
+handled by the *_c4* tools (model ids c4_N): c4_from_spec builds elements (Role,
+System, Application, Database, Component), relations (Application Link / Role
+Association) and views (with Architecture Area boundaries) in one call ->
+check_c4 -> c4_relationship_matrix -> export_c4_images.
 """
 
 
@@ -47,6 +53,7 @@ def create_server(backend: Backend | None = None) -> FastMCP:
     tools_modify.register(mcp, backend)
     tools_advanced.register(mcp, backend)
     tools_dfd.register(mcp, backend)
+    tools_eam.register(mcp, backend)
     resources.register(mcp, backend)
     prompts.register(mcp, backend)
 

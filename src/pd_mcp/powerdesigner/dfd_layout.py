@@ -115,8 +115,11 @@ def compute_layout(nodes: List[Node], links: List[Link]) -> Dict[str, Any]:
         if n.kind != "core":
             used.setdefault(n.ident, []).append(n)
     internal_ends = _internal_ends(internal, core, by_key)
+    # a channel label sits in the free gap below the upper row of its flow, where
+    # no lane line crosses it: the gap grows to hold one label per flow
+    label_gap = _label_gap_counts(internal, core)
     y = 0.0
-    for c in core:
+    for idx, c in enumerate(core):
         c.width, c.x, c.y = width, -width / 2, y
         bottoms = [y + MIN_H]
         n_int = len(internal_ends.get(c.key, []))
@@ -127,9 +130,9 @@ def compute_layout(nodes: List[Node], links: List[Link]) -> Dict[str, Any]:
             bottoms.append(_place_blocks(blocks, c, start, side, width / 2 + gaps[side],
                                          used, nodes, by_key, zone))
         c.height = max(bottoms) - y + (NODE_PAD if max(bottoms) > y + MIN_H else 0)
-        y += c.height + ROW_GAP
+        y += c.height + max(ROW_GAP, (label_gap.get(idx, 0) + 1) * LANE)
     _place_orphans(nodes, y, width, gaps)
-    _route_channel(internal, internal_ends, by_key, channel, width / 2)
+    _route_channel(internal, internal_ends, by_key, channel, width / 2, core)
     return {"nodes": nodes, "links": links}
 
 
@@ -279,7 +282,17 @@ def _internal_ends(internal, core, by_key) -> Dict[Any, List[Tuple[Any, Any]]]:
     return ends
 
 
-def _route_channel(internal, internal_ends, by_key, side, half_width) -> None:
+def _label_gap_counts(internal, core) -> Dict[int, int]:
+    """Number of channel labels held by the gap below each row (by row index)."""
+    rank = {c.key: i for i, c in enumerate(core)}
+    counts: Dict[int, int] = {}
+    for lk in internal:
+        i = min(rank[lk.src], rank[lk.dst])
+        counts[i] = counts.get(i, 0) + 1
+    return counts
+
+
+def _route_channel(internal, internal_ends, by_key, side, half_width, core) -> None:
     sign = 1 if side == "right" else -1
     slot = {}
     for node_key, items in internal_ends.items():
@@ -292,15 +305,20 @@ def _route_channel(internal, internal_ends, by_key, side, half_width) -> None:
         x_edge = sign * half_width
         x_lane = sign * (half_width + 900 + k * CHANNEL_STEP)
         lk.points = [(x_edge, ya), (x_lane, ya), (x_lane, yb), (x_edge, yb)]
-    # labels in a column just past the channel, at mid-span, kept LANE apart
+    # labels in a column just past the channel, inside the gap below the upper
+    # row of each flow (no lane line crosses a gap), evenly spaced
     labels_x = half_width + 900 + len(internal) * CHANNEL_STEP + 400
-    rows = sorted(internal, key=lambda lk: (lk.points[1][1] + lk.points[2][1]) / 2)
-    last = None
-    for lk in rows:
-        y = (lk.points[1][1] + lk.points[2][1]) / 2
-        y = y if last is None else max(y, last + LANE)
-        last = y
-        lk.label_at = (sign * (labels_x + text_width(lk.label) / 2), y)
+    rank = {c.key: i for i, c in enumerate(core)}
+    by_gap: Dict[int, List[Link]] = {}
+    for lk in internal:
+        by_gap.setdefault(min(rank[lk.src], rank[lk.dst]), []).append(lk)
+    for i, lks in by_gap.items():
+        top = core[i].y + core[i].height
+        bottom = core[i + 1].y
+        lks.sort(key=lambda lk: (max(rank[lk.src], rank[lk.dst]), lk.label))
+        step = (bottom - top) / (len(lks) + 1)
+        for k, lk in enumerate(lks, 1):
+            lk.label_at = (sign * (labels_x + text_width(lk.label) / 2), top + k * step)
 
 
 def _place_orphans(nodes, y, width, gaps) -> None:
