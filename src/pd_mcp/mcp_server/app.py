@@ -8,7 +8,8 @@ from mcp.server.fastmcp import FastMCP
 
 from ..server_context import Backend
 from . import prompts, resources
-from . import tools_advanced, tools_dfd, tools_eam, tools_model, tools_modify, tools_read
+from . import (tools_advanced, tools_dfd, tools_eam, tools_model, tools_modify, tools_oom,
+               tools_read)
 
 log = logging.getLogger("pdmcp.server")
 
@@ -41,6 +42,13 @@ handled by the *_c4* tools (model ids c4_N): c4_from_spec builds elements (Role,
 System, Application, Database, Component), relations (Application Link / Role
 Association) and views (with Architecture Area boundaries) in one call ->
 check_c4 -> c4_relationship_matrix -> export_c4_images.
+
+UML class diagrams live in Object-Oriented Models (.oom) handled by the *oom* /
+*class_diagram* tools (model ids oomN): class_diagram_from_spec builds packages,
+classes, enums, attributes, operations, associations and dependencies, one diagram
+per package, lays them out compactly (own track per line, own port per link end)
+and checks the drawing for overlaps -> check_class_diagram_layout ->
+export_class_diagram_images.
 """
 
 
@@ -54,6 +62,7 @@ def create_server(backend: Backend | None = None) -> FastMCP:
     tools_advanced.register(mcp, backend)
     tools_dfd.register(mcp, backend)
     tools_eam.register(mcp, backend)
+    tools_oom.register(mcp, backend)
     resources.register(mcp, backend)
     prompts.register(mcp, backend)
 

@@ -77,7 +77,48 @@ Found by experiment on 16.7:
 * Call `OpenView()` before `ExportImage()`, or the text is cropped.
 * The model keeps PowerDesigner's default colours and icons.
 
+## UML class diagrams (Object-Oriented Model)
+
+`class_diagram_from_spec` builds an `.oom` in one call: packages, classes (stereotypes, interfaces), enums, attributes (`"name:Type"`), operations (`"name(p:Type):Return"`), associations with multiplicities and role names, and dependencies, with one class diagram per package (or the `diagrams` you list). Short keys (`pkg`, `attrs`, `ops`, `am`/`bm`/`ar`/`br`, dependencies as `[from, to]`) are accepted. A class can also carry `identifiers` (`[{"name": "ai_token", "attributes": ["tokenHash"]}]`, which are alternate keys and are not drawn) and `constraints` (`[{"name": "tokenUnico", "ocl": "context ... inv ...", "comment": "..."}]`). Constraints become OCL business rules attached to the class, and PowerDesigner draws them inside the class as `{name}`. Constraint names must be unique in the model; keep them short, because they widen the class box. Related tools: `layout_class_diagram`, `check_class_diagram_layout`, `export_class_diagram_images`, `open_oom_model`, `list_oom_models`, `save_oom_model`, `close_oom_model`.
+
+The `compact` layout ([`oom_layout.py`](src/pd_mcp/powerdesigner/oom_layout.py)) works like this:
+
+* **Placement:** related classes are placed on a tight grid. Placement is greedy, then improved by swaps that shorten links and remove crossings.
+* **Ports:** every link end has its own port on the left or right side of its class. Ports are far enough apart for the two label lines PowerDesigner draws at an end. A class grows taller when it needs more ports.
+* **Routing:** lines are orthogonal and run through the corridors between columns and rows. Every segment gets its own track, so no two lines run on top of each other and no line crosses a class.
+* **Corridor width:** each corridor is as wide as its end labels plus its tracks.
+
+[`svg_check.py`](src/pd_mcp/powerdesigner/svg_check.py) checks what PowerDesigner actually draws. It reads an SVG export and reports these cases:
+
+* labels on top of each other
+* labels on a class
+* labels crossed by another line
+* collinear lines
+* lines through a class
+* overlapping classes
+
+With `check=true`, `layout_class_diagram` saves and reopens the model, then runs the check. If anything still overlaps, it widens the spacing (×1.3, then ×1.7).
+
+Found by experiment on 16.7:
+
+* `CreateModel(403775584, "", 1)` creates an OOM. `Model.Save(path)` binds it to a file; there is no `SaveAs`.
+* `Model.Classes` and `Model.Interfaces` already include every package's objects.
+* A link symbol needs `Diagram.AttachLinkObject(link, srcSym, dstSym)` with symbols from `FindSymbol(obj, True)`. The 1-argument form draws new copies of both classes, and `AttachObject(link)` draws nothing.
+* A line end even half a unit outside its class border is pulled to the class centre. The layout therefore works in whole units.
+* End labels (multiplicity and role) are placed for good only when the model is loaded. Before reloading, the check reports false overlaps, and the SVG export can crop lines in the outer corridors.
+* An enum value without a data type fails PowerDesigner's Check Model ("Data type assignment"), so each value is given its enum as type (`ACTIVO : EstadoMedico`).
+* `ObjectID` read through two COM proxies of the same object does not compare equal. Link ends are therefore matched by `Name` and `Code`.
+* Saving a model that has no file opens a modal Save As dialog that blocks the COM thread. `save_oom_model` refuses such a model instead.
+
+Code layout: [`oom_spec.py`](src/pd_mcp/powerdesigner/oom_spec.py) holds spec normalisation and validation and has no COM, so a bad spec fails before the target file is touched. [`oom_build.py`](src/pd_mcp/powerdesigner/oom_build.py) creates the objects and diagrams. [`oom_com.py`](src/pd_mcp/powerdesigner/oom_com.py) holds the service and the layout on COM. Operation parameters are split only on top-level commas, so `Map<String,Integer>` stays whole. `class_diagram_from_spec` and `layout_class_diagram` return `success: false` with `errors` per diagram when a diagram could not be laid out.
+
 ## Tests
+
+Offline tests of the class-diagram spec, layout and SVG check need no PowerDesigner:
+
+```powershell
+uvx --with-editable . pytest tests/test_oom_layout.py tests/test_svg_check.py tests/test_oom_spec.py tests/test_oom_spec_args.py
+```
 
 The upstream offline suite is not included in this fork. Two live scripts need a running PowerDesigner:
 
